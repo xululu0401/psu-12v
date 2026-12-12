@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>电源贴纸那行12V — 装机电源 +12V 直流轨、瞬时尖峰与实耗核对</title>
+<style>
+  :root {
+    --bg: #eceef1;
+    --surface: #ffffff;
+    --surface-2: #f4f6f8;
+    --ink: #181c20;
+    --muted: #5a636e;
+    --line: #cfd5dc;
+    --chassis: #1f2429;
+    --amber: #d97706;
+    --amber-bg: #fef3c7;
+    --danger: #b91c1c;
+    --danger-bg: #fee2e2;
+    --safe: #15803d;
+    --safe-bg: #dcfce7;
+    --blue: #1d4ed8;
+    --blue-bg: #dbeafe;
+    --radius: 10px;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--ink);
+    font-family: var(--sans); font-size: 15px; line-height: 1.55;
+    overflow-x: hidden;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 20px 16px 48px; }
+
+  header.top {
+    display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
+    gap: 12px; padding-bottom: 14px; border-bottom: 2px solid var(--chassis); margin-bottom: 14px;
+  }
+  .top h1 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -0.02em; }
+  .top .sub { margin: 5px 0 0; color: var(--muted); font-size: 14px; max-width: 680px; }
+  .fict-tag {
+    font-size: 12px; color: var(--chassis); background: #dfe4ea;
+    padding: 4px 10px; border-radius: 5px; font-weight: 700; white-space: nowrap;
+  }
+
+  .presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; align-items: center; }
+  .presets span { font-size: 12px; color: var(--muted); font-weight: 700; }
+  .preset-btn {
+    border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+    border-radius: 6px; padding: 5px 10px; font-size: 12.5px; cursor: pointer;
+    max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .preset-btn:hover { background: var(--chassis); color: #fff; border-color: var(--chassis); }
+
+  .error-banner {
+    display: none; background: var(--danger-bg); border: 1.5px solid #fca5a5;
+    color: var(--danger); border-radius: 8px; padding: 11px 14px; margin-bottom: 14px; font-size: 14px;
+  }
+  .error-banner.show { display: block; }
+  .error-banner ul { margin: 6px 0 0 18px; padding: 0; }
+
+  /* Authentic PSU Side Nameplate Card */
+  .nameplate {
+    background: var(--chassis); color: #f1f5f9; border-radius: var(--radius);
+    padding: 18px 20px; margin-bottom: 16px;
+    border: 2px solid #333b44;
+    box-shadow: 0 4px 16px rgba(24, 28, 32, 0.16);
+  }
+  .np-head {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 10px; padding-bottom: 12px; border-bottom: 1px solid #38414b; margin-bottom: 14px;
+  }
+  .np-model {
+    font-family: var(--mono); font-size: 13px; color: #94a3b8; letter-spacing: 0.04em;
+  }
+  .np-verdict {
+    padding: 5px 12px; border-radius: 6px; font-weight: 700; font-size: 13.5px;
+    max-width: 100%;
+  }
+  .np-verdict.danger { background: #7f1d1d; color: #fecaca; border: 1px solid #ef4444; }
+  .np-verdict.warn { background: #78350f; color: #fde68a; border: 1px solid #f59e0b; }
+  .np-verdict.safe { background: #14532d; color: #bbf7d0; border: 1px solid #22c55e; }
+
+  .np-grid {
+    display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px;
+    align-items: start;
+  }
+  .spec-table-wrap { width: 100%; overflow-x: auto; }
+  table.np-table {
+    width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12.5px;
+    background: #14181c; border: 1px solid #3c4652;
+  }
+  table.np-table th, table.np-table td {
+    padding: 7px 9px; border: 1px solid #333c47; text-align: center; white-space: nowrap;
+  }
+  table.np-table th { background: #262e36; color: #cbd5e1; font-size: 11.5px; }
+  table.np-table .hl-12v { background: rgba(217, 119, 6, 0.22); color: #fcd34d; font-weight: 800; }
+  table.np-table .hl-sub { color: #94a3b8; font-size: 11px; }
+
+  /* Dual Load Gauges */
+  .gauges { display: flex; flex-direction: column; gap: 11px; }
+  .gauge-box {
+    background: #14181c; border: 1px solid #333c47; border-radius: 8px; padding: 10px 12px;
+  }
+  .g-top {
+    display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+    font-size: 12.5px; margin-bottom: 6px; flex-wrap: wrap;
+  }
+  .g-top strong { color: #f8fafc; }
+  .g-top span { font-family: var(--mono); font-size: 12px; color: #cbd5e1; }
+  .g-track {
+    height: 14px; background: #27303a; border-radius: 999px; position: relative; overflow: hidden;
+  }
+  .g-fill { height: 100%; }
+  .g-fill.safe { background: #22c55e; }
+  .g-fill.warn { background: #f59e0b; }
+  .g-fill.danger { background: #ef4444; }
+  .g-mark {
+    position: absolute; top: 0; bottom: 0; width: 2px; background: #ffffff; opacity: 0.75;
+  }
+  .g-foot {
+    display: flex; justify-content: space-between; font-size: 11.5px; color: #94a3b8;
+    margin-top: 5px; font-family: var(--mono); flex-wrap: wrap; gap: 6px;
+  }
+
+  .wall-strip {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 14px;
+    padding-top: 12px; border-top: 1px dashed #38414b;
+  }
+  .w-kpi {
+    background: #14181c; border: 1px solid #333c47; border-radius: 7px; padding: 8px 10px; min-width: 0;
+  }
+  .w-kpi .wl { font-size: 11px; color: #94a3b8; }
+  .w-kpi .wv { font-family: var(--mono); font-size: 17px; font-weight: 800; color: #fff; margin-top: 2px; word-break: break-word; }
+  .w-kpi .ws { font-size: 11px; color: #94a3b8; margin-top: 2px; }
+
+  /* Workspace Grid */
+  .work-grid {
+    display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px;
+    margin-bottom: 16px; align-items: start;
+  }
+  .card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 15px 17px; min-width: 0; max-width: 100%;
+  }
+  .card h2 {
+    margin: 0 0 10px; font-size: 15.5px; font-weight: 800;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .card h2 .hint { font-size: 12px; font-weight: 400; color: var(--muted); }
+  .sec-sub {
+    font-size: 12px; font-weight: 700; color: var(--amber); margin: 10px 0 6px;
+    padding-bottom: 3px; border-bottom: 1px solid #e5e7eb;
+  }
+  .sec-sub:first-of-type { margin-top: 2px; }
+  .form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+  .field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .field label { font-size: 11.5px; font-weight: 600; color: var(--ink); }
+  .field input {
+    width: 100%; min-width: 0; padding: 6px 7px; font-size: 13.5px;
+    border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink);
+    font-family: var(--mono);
+  }
+  .field .uh { font-size: 10.5px; color: var(--muted); }
+
+  .undo-bar {
+    display: none; background: var(--blue-bg); border: 1px solid #93c5fd;
+    border-radius: 7px; padding: 8px 10px; margin-bottom: 10px; font-size: 13px;
+    align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .undo-bar.show { display: flex; flex-wrap: wrap; }
+  .sug-list { display: flex; flex-direction: column; gap: 9px; margin-bottom: 14px; }
+  .sug-item {
+    border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--surface-2);
+  }
+  .sug-item h4 { margin: 0 0 4px; font-size: 13.5px; }
+  .sug-item p { margin: 0 0 8px; font-size: 12.5px; color: var(--muted); }
+
+  .table-wrap { width: 100%; overflow-x: auto; margin-bottom: 12px; }
+  table.tier { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.tier th, table.tier td {
+    padding: 6px 7px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap;
+  }
+  table.tier th:first-child, table.tier td:first-child { text-align: left; }
+  table.tier th:last-child, table.tier td:last-child { text-align: left; }
+  table.tier th { background: var(--surface-2); color: var(--muted); font-size: 11.5px; }
+  table.tier tr.click-row { cursor: pointer; }
+  table.tier tr.click-row:hover { background: #eff6ff; }
+  table.tier tr.cur-row { background: var(--amber-bg); font-weight: 700; }
+  .b-pill { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+  .b-pill.safe { background: var(--safe-bg); color: var(--safe); }
+  .b-pill.warn { background: var(--amber-bg); color: var(--amber); }
+  .b-pill.danger { background: var(--danger-bg); color: var(--danger); }
+
+  .btn-bar { display: flex; flex-wrap: wrap; gap: 7px; padding-top: 10px; border-top: 1px dashed var(--line); }
+  .btn {
+    border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+    border-radius: 6px; padding: 6px 10px; font-size: 12.5px; font-weight: 600; cursor: pointer;
+  }
+  .btn:hover:not(:disabled) { background: var(--surface-2); }
+  .btn.primary { background: var(--chassis); color: #fff; border-color: var(--chassis); }
+  .btn.primary:hover:not(:disabled) { background: #333b44; }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .status-msg { font-size: 12px; color: var(--muted); margin-top: 7px; }
+
+  .boundary-list { margin: 6px 0 0 18px; padding: 0; font-size: 13px; color: var(--muted); line-height: 1.65; }
+  .boundary-list li { margin-bottom: 4px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+
+  @media (max-width: 900px) {
+    .np-grid, .work-grid { grid-template-columns: minmax(0, 1fr); }
+    .wall-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 520px) {
+    .wrap { padding: 14px 12px 36px; }
+    .top h1 { font-size: 21px; }
+    .nameplate, .card { padding: 13px 12px; }
+    .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .w-kpi .wv { font-size: 15px; }
+    table.np-table { table-layout: fixed; font-size: 10.5px; }
+    table.np-table th, table.np-table td {
+      padding: 5px 3px; white-space: normal; word-break: break-word; line-height: 1.3;
+    }
+    table.np-table th:nth-child(1) { width: 22%; }
+    table.np-table th:nth-child(2) { width: 29%; }
+    table.np-table th:nth-child(3) { width: 22%; }
+    table.np-table th:nth-child(4) { width: 27%; }
+    table.tier { font-size: 11px; }
+    table.tier th, table.tier td { padding: 5px 4px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>电源贴纸那行12V</h1>
+      <p class="sub">升级显卡或装机前，别只看盒子上的标称总瓦数——照抄电源侧面铭牌的 +12V 电流与瞬时规格，核对满载持续负载、显卡瞬时尖峰是否触发断电保护，以及墙壁实耗与废热。</p>
+    </div>
+    <span class="fict-tag">默认参数为虚构示例 · 非特定电源品牌实测</span>
+  </header>
+
+  <div class="presets" id="presetBar" aria-label="快捷虚构配置">
+    <span>试看装机单：</span>
+  </div>
+
+  <div class="error-banner" id="errorBanner" role="alert">
+    <strong>输入越界或铭牌参数矛盾，已暂停校核：</strong>
+    <ul id="errorList"></ul>
+  </div>
+
+  <!-- Stage 1: PSU Side Nameplate & Dual Load Gauges -->
+  <section class="nameplate" aria-label="仿电源侧面规格铭牌与双级负载条">
+    <div class="np-head">
+      <div class="np-model" id="npModel">SWITCHING POWER SUPPLY · DC OUTPUT NAMEPLATE</div>
+      <div class="np-verdict" id="npVerdict">计算中…</div>
+    </div>
+    <div class="np-grid">
+      <div class="spec-table-wrap">
+        <table class="np-table" aria-label="电源直流轨铭牌对照">
+          <thead>
+            <tr>
+              <th>DC 输出轨</th>
+              <th class="hl-12v">+12V 主轨</th>
+              <th>+3.3V / +5V</th>
+              <th>标称总瓦数</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="hl-sub">贴纸额定</td>
+              <td class="hl-12v" id="np12vRated">—</td>
+              <td id="npMinorRated">—</td>
+              <td id="npTotalRated">—</td>
+            </tr>
+            <tr>
+              <td class="hl-sub">当前持续负载</td>
+              <td id="np12vCont">—</td>
+              <td id="npMinorCont">—</td>
+              <td id="npTotalCont">—</td>
+            </tr>
+            <tr>
+              <td class="hl-sub">持续负载率</td>
+              <td id="np12vPct">—</td>
+              <td id="npMinorPct">—</td>
+              <td id="npTotalPct">—</td>
+            </tr>
+            <tr>
+              <td class="hl-sub">瞬时尖峰 / 上限</td>
+              <td class="hl-12v" id="np12vPeak">—</td>
+              <td class="hl-sub">不计尖峰</td>
+              <td class="hl-sub" id="npShortChange">—</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="gauges">
+        <div class="gauge-box">
+          <div class="g-top">
+            <strong>① +12V 满载持续负载率</strong>
+            <span id="gContVal">—</span>
+          </div>
+          <div class="g-track">
+            <div class="g-fill" id="gContFill" style="width:0%"></div>
+            <div class="g-mark" id="gContMark" style="left:80%" title="目标持续上限"></div>
+          </div>
+          <div class="g-foot">
+            <span id="gContLeft">—</span>
+            <span id="gContRight">—</span>
+          </div>
+        </div>
+
+        <div class="gauge-box">
+          <div class="g-top">
+            <strong>② +12V 显卡瞬时尖峰负载率</strong>
+            <span id="gPeakVal">—</span>
+          </div>
+          <div class="g-track">
+            <div class="g-fill" id="gPeakFill" style="width:0%"></div>
+          </div>
+          <div class="g-foot">
+            <span id="gPeakLeft">—</span>
+            <span id="gPeakRight">—</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="wall-strip">
+      <div class="w-kpi">
+        <div class="wl">最小达标 +12V 规格</div>
+        <div class="wv" id="wkReq">—</div>
+        <div class="ws" id="wkReqSub"></div>
+      </div>
+      <div class="w-kpi">
+        <div class="wl">现有电源安全显卡上限</div>
+        <div class="wv" id="wkMaxGpu">—</div>
+        <div class="ws" id="wkMaxGpuSub"></div>
+      </div>
+      <div class="w-kpi">
+        <div class="wl">墙壁交流电实耗</div>
+        <div class="wv" id="wkWall">—</div>
+        <div class="ws" id="wkWallSub"></div>
+      </div>
+      <div class="w-kpi">
+        <div class="wl">电源自身转换废热</div>
+        <div class="wv" id="wkHeat">—</div>
+        <div class="ws" id="wkHeatSub"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Stage 2: Parameters + Suggestions & Tier Table -->
+  <div class="work-grid">
+    <section class="card" aria-label="铭牌与硬件功耗录入">
+      <h2><span>抄下铭牌与装机功耗</span><span class="hint">修改即重算，自动保存在本机</span></h2>
+
+      <div class="sec-sub">1. 电源侧面铭牌参数</div>
+      <div class="form-grid">
+        <div class="field">
+          <label for="inpRated">标称总瓦数 (W)</label>
+          <input id="inpRated" type="number" min="200" max="2000" step="50">
+          <span class="uh">盒子写的大字</span>
+        </div>
+        <div class="field">
+          <label for="inpAmps">+12V 电流 (A)</label>
+          <input id="inpAmps" type="number" min="10" max="170" step="1">
+          <span class="uh">12×A = 真实+12V</span>
+        </div>
+        <div class="field">
+          <label for="inpMinor">+3.3/+5V上限 (W)</label>
+          <input id="inpMinor" type="number" min="40" max="200" step="10">
+        </div>
+        <div class="field">
+          <label for="inpExc">瞬时承压倍率 (×)</label>
+          <input id="inpExc" type="number" min="1.0" max="2.5" step="0.1">
+          <span class="uh">老ATX2常1.2 · ATX3为2.0</span>
+        </div>
+        <div class="field">
+          <label for="inpEff">满载效率 (%)</label>
+          <input id="inpEff" type="number" min="65" max="96" step="1">
+          <span class="uh">白牌~82 / 金牌~88-90</span>
+        </div>
+        <div class="field">
+          <label for="inpTarget">持续目标上限 (%)</label>
+          <input id="inpTarget" type="number" min="50" max="95" step="5">
+          <span class="uh">建议留余量 75–85%</span>
+        </div>
+      </div>
+
+      <div class="sec-sub">2. 整机硬件满载功耗</div>
+      <div class="form-grid">
+        <div class="field">
+          <label for="inpGpu">显卡持续功耗 (W)</label>
+          <input id="inpGpu" type="number" min="0" max="800" step="10">
+          <span class="uh">核显可填 0</span>
+        </div>
+        <div class="field">
+          <label for="inpSpike">显卡尖峰倍率 (×)</label>
+          <input id="inpSpike" type="number" min="1.0" max="3.0" step="0.1">
+          <span class="uh">瞬时脉冲常 1.4–2.0×</span>
+        </div>
+        <div class="field">
+          <label for="inpCpu">CPU 满载功耗 (W)</label>
+          <input id="inpCpu" type="number" min="15" max="400" step="5">
+        </div>
+        <div class="field">
+          <label for="inpOther12">其余 +12V (W)</label>
+          <input id="inpOther12" type="number" min="10" max="200" step="5">
+          <span class="uh">主板/水冷/风扇/机械盘</span>
+        </div>
+        <div class="field">
+          <label for="inpOtherMin">+3.3/+5V 负载 (W)</label>
+          <input id="inpOtherMin" type="number" min="5" max="150" step="5">
+          <span class="uh">内存/SSD/USB外设</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" aria-label="配平建议、档位对照与导出">
+      <h2><span>怎么避免满载重启？</span><span class="hint">点击「采用」直改参数，可随时撤销</span></h2>
+      <div class="undo-bar" id="undoBar">
+        <span id="undoText">已采用改法</span>
+        <button class="btn" id="btnUndo" type="button">撤销上次采用</button>
+      </div>
+      <div class="sug-list" id="sugList"></div>
+
+      <h2 style="margin-top:4px;"><span>550W–1000W 足额电源对照</span><span class="hint">点行切换对应电源档位</span></h2>
+      <div class="table-wrap">
+        <table class="tier">
+          <thead>
+            <tr>
+              <th>足额档位</th>
+              <th>+12V 持续</th>
+              <th>瞬时尖峰</th>
+              <th>结论</th>
+            </tr>
+          </thead>
+          <tbody id="tierBody"></tbody>
+        </table>
+      </div>
+
+      <div class="btn-bar">
+        <button class="btn" id="btnReset" type="button">恢复默认</button>
+        <button class="btn" id="btnImportJson" type="button">导入 JSON</button>
+        <input id="fileImport" type="file" accept=".json,application/json" class="sr-only">
+        <button class="btn" id="btnCsv" type="button">导出 CSV</button>
+        <button class="btn" id="btnMd" type="button">导出 Markdown</button>
+        <button class="btn" id="btnJson" type="button">导出 JSON</button>
+        <button class="btn primary" id="btnPng" type="button">下载铭牌体检卡 PNG</button>
+      </div>
+      <div class="status-msg" id="statusMsg"></div>
+    </section>
+  </div>
+
+  <section class="card" aria-label="口径与边界声明">
+    <h2><span>计算口径与边界声明</span></h2>
+    <ul class="boundary-list">
+      <li><strong>核心公式</strong>：<code>+12V 真实额定 = 12 × 铭牌电流(A)</code>；<code>+12V 持续 = GPU + CPU + 其余12V</code>；<code>+12V 尖峰 = GPU×尖峰倍率 + CPU + 其余12V</code>；<code>墙壁交流输入 = 总直流持续 ÷ 效率</code>，差值即为电源自身转换废热。</li>
+      <li><strong>为什么标称 650W 仍会不够？</strong> 老款或非 DC-DC 结构电源常把较多瓦数分在 +3.3V/+5V 上，导致 +12V 占比仅 80% 左右；现代 CPU 与显卡几乎全部吃 +12V，加上瞬时尖峰往往在 100 µs–10 ms 冲高，容易先撞上 +12V 过载保护。</li>
+      <li><strong>不适用范围</strong>：页面默认数值与快捷配置均为虚构工程示例，不内置任何具体电源或显卡品牌的实测库；不校验多路 +12V 分路限流（OCP 接线分配需查说明书），不核算供电端子/线材接触温升（如 12VHPWR / 8-pin）或电容老化衰减。</li>
+    </ul>
+  </section>
+</div>
+
+<script>
+/*__CORE_JS__*/
+</script>
+<script>
+/*__UI_JS__*/
+</script>
+</body>
+</html>
